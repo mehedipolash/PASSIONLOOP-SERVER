@@ -216,8 +216,7 @@ npm install express cors dotenv mongodb
 
 <div align="center">
 
-**Made with ❤️ by [Mehedi Polash](https://github.com/mehedipolash/)**
+** [Mehedi Polash](https://github.com/mehedipolash/)**
 
-*Part of PassionLoop — Assignment 10, Category: Papaya*
 
 </div>
