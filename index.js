@@ -1,3 +1,5 @@
+
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -22,8 +24,6 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    // await client.connect();
-
     const database = client.db("Event_Hub_Db");
     const groupsCollection = database.collection("groups");
     const usersCollection = database.collection("users");
@@ -31,7 +31,6 @@ async function run() {
 
     // ── Group Routes ──────────────────────────────────────────
 
-    // ✅ Single GET /groups — handles both all groups and filter by email
     app.get("/groups", async (req, res) => {
       const { email } = req.query;
       const query = email ? { userEmail: email } : {};
@@ -54,18 +53,28 @@ async function run() {
         }
         res.send(group);
       } catch (err) {
-        res
-          .status(400)
-          .send({ message: "Invalid ID format", error: err.message });
+        res.status(400).send({ message: "Invalid ID format", error: err.message });
       }
     });
 
     app.delete("/groups/:id", async (req, res) => {
       const { id } = req.params;
       try {
-        const result = await groupsCollection.deleteOne({
-          _id: new ObjectId(id),
-        });
+        const result = await groupsCollection.deleteOne({ _id: new ObjectId(id) });
+        res.send(result);
+      } catch (err) {
+        res.status(400).send({ message: "Invalid ID", error: err.message });
+      }
+    });
+
+    app.put("/groups/:id", async (req, res) => {
+      const { id } = req.params;
+      const updatedData = req.body;
+      try {
+        const result = await groupsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: updatedData }
+        );
         res.send(result);
       } catch (err) {
         res.status(400).send({ message: "Invalid ID", error: err.message });
@@ -73,6 +82,14 @@ async function run() {
     });
 
     // ── Join Routes ───────────────────────────────────────────
+
+    // GET /joins?email=user@example.com - for MyJoinedGroups page
+    app.get("/joins", async (req, res) => {
+      const { email } = req.query;
+      const query = email ? { userEmail: email } : {};
+      const result = await joinsCollection.find(query).toArray();
+      res.send(result);
+    });
 
     app.post("/joins", async (req, res) => {
       const joinData = req.body;
@@ -87,20 +104,18 @@ async function run() {
         const result = await joinsCollection.insertOne(joinData);
         res.send(result);
       } catch (err) {
-        res
-          .status(500)
-          .send({ message: "Failed to join group", error: err.message });
+        res.status(500).send({ message: "Failed to join group", error: err.message });
       }
     });
 
-    app.put("/groups/:id", async (req, res) => {
+    // ✅ FIXED: DELETE /joins/:id - allows user to leave a group
+    app.delete("/joins/:id", async (req, res) => {
       const { id } = req.params;
-      const updatedData = req.body;
       try {
-        const result = await groupsCollection.updateOne(
-          { _id: new ObjectId(id) },
-          { $set: updatedData },
-        );
+        const result = await joinsCollection.deleteOne({ _id: new ObjectId(id) });
+        if (result.deletedCount === 0) {
+          return res.status(404).send({ message: "Join record not found" });
+        }
         res.send(result);
       } catch (err) {
         res.status(400).send({ message: "Invalid ID", error: err.message });
@@ -115,58 +130,30 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/joins", async (req, res) => {
-      const cursor = joinsCollection.find();
-      const result = await cursor.toArray();
+    app.post("/users", async (req, res) => {
+      const user = req.body;
+      const query = { email: user.email };
+      const existingUser = await usersCollection.findOne(query);
+
+      if (existingUser) {
+        const result = await usersCollection.updateOne(
+          query,
+          { $set: { lastSignInTime: user.lastSignInTime } }
+        );
+        return res.send({
+          message: "User updated",
+          acknowledged: true,
+          insertedId: existingUser._id,
+        });
+      }
+
+      const result = await usersCollection.insertOne(user);
       res.send(result);
     });
 
-    // app.post("/users", async (req, res) => {
-    //   const user = req.body;
-    //   const existingUser = await usersCollection.findOne({ email: user.email });
-    //   if (existingUser) {
-    //     await usersCollection.updateOne(
-    //       { email: user.email },
-    //       { $set: { lastSignInTime: user.lastSignInTime } },
-    //     );
-    //     return res.send({ message: "User already exists", insertedId: null });
-    //   }
-    //   const result = await usersCollection.insertOne(user);
-    //   res.send(result);
-    // });
-
-    // await client.db("admin").command({ ping: 1 });
-    
-
-    app.post("/users", async (req, res) => {
-  const user = req.body;
-  const query = { email: user.email };
-  const existingUser = await usersCollection.findOne(query);
-
-  if (existingUser) {
-    const result = await usersCollection.updateOne(
-      query,
-      { $set: { lastSignInTime: user.lastSignInTime } }
-    );
-    // Return acknowledged: true so the frontend knows the DB operation worked
-    return res.send({ 
-      message: "User updated", 
-      acknowledged: true, 
-      insertedId: existingUser._id 
-    });
-  }
-
-  const result = await usersCollection.insertOne(user);
-  res.send(result);
-});
-    
-    
-    
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!",
-    );
-  } finally {
-    // await client.close();
+    console.log("✅ Successfully connected to MongoDB!");
+  } catch (error) {
+    console.error("MongoDB connection error:", error);
   }
 }
 run().catch(console.dir);
@@ -176,5 +163,5 @@ app.get("/", (req, res) => {
 });
 
 app.listen(port, () => {
-  console.log(`Server is listening on port ${port}`);
+  console.log(`🚀 Server is listening on port ${port}`);
 });
